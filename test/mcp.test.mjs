@@ -3,14 +3,34 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
-test('MCP exposes compact cached job tools without authentication or a browser', async () => {
-  const serverPath = fileURLToPath(new URL('../src/mcp.mjs', import.meta.url));
-  const transport = new StdioClientTransport({ command: process.execPath, args: [serverPath] });
+const serverPath = fileURLToPath(new URL('../src/mcp.mjs', import.meta.url));
+// Simulate a fresh clone on someone else's machine: foreign cwd, empty data dir, no credentials.
+function freshEnv(t) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'rs-mcp-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return { dir, env: { ...process.env, RECRUITSAGE_DATA_DIR: path.join(dir, 'data'), RECRUITSAGE_ENV_FILE: path.join(dir, 'missing.env') } };
+}
+
+test('MCP exposes compact cached job tools without authentication or a browser', async t => {
+  const { dir, env } = freshEnv(t);
+  const transport = new StdioClientTransport({ command: process.execPath, args: [serverPath], cwd: dir, env, stderr: 'pipe' });
   const client = new Client({ name: 'recruitsage-test', version: '0.1.0' });
   try {
     await client.connect(transport);
-    const names = (await client.listTools()).tools.map(tool => tool.name);
+    const tools = (await client.listTools()).tools;
+    const names = tools.map(tool => tool.name);
+    const byName = Object.fromEntries(tools.map(tool => [tool.name, tool]));
+    for (const tool of tools) assert.equal(typeof tool.annotations?.readOnlyHint, 'boolean', `${tool.name} lacks annotations`);
+    assert.equal(byName.list_jobs.annotations.readOnlyHint, true);
+    assert.equal(byName.submit_job_application.annotations.destructiveHint, true);
+    assert.equal(byName.run_application_autopilot.annotations.destructiveHint, true);
+    assert.equal(byName.sync_jobs.annotations.openWorldHint, true);
     assert.ok(names.includes('sync_jobs'));
     assert.ok(names.includes('list_applied_jobs'));
     assert.ok(names.includes('get_job_packet'));
@@ -48,4 +68,32 @@ test('MCP exposes compact cached job tools without authentication or a browser',
     assert.equal(history.isError, undefined);
     assert.equal(JSON.parse(history.content[0].text).total, 0);
   } finally { await client.close(); }
+});
+
+test('HTTP transport requires a bearer token and serves the same tools', async t => {
+  const { dir, env } = freshEnv(t);
+  const token = 'a'.repeat(64);
+  const child = spawn(process.execPath, [serverPath, '--http'], { cwd: dir, env: { ...env, MCP_AUTH_TOKEN: token, MCP_PORT: '0' }, stdio: ['ignore', 'ignore', 'pipe'] });
+  t.after(() => child.kill());
+  const url = await new Promise((resolve, reject) => {
+    let log = '';
+    child.stderr.on('data', chunk => { log += chunk; const m = log.match(/listening on (http:\S+)/); if (m) resolve(new URL(m[1])); });
+    child.on('exit', code => reject(new Error(`server exited ${code}: ${log}`)));
+  });
+  const denied = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: '{}' });
+  assert.equal(denied.status, 401);
+  const client = new Client({ name: 'recruitsage-http-test', version: '0.1.0' });
+  await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+  try {
+    assert.equal((await client.listTools()).tools.length, 37);
+    const result = await client.callTool({ name: 'list_jobs', arguments: { limit: 1 } });
+    assert.equal(JSON.parse(result.content[0].text).source, 'local SQLite cache');
+  } finally { await client.close(); }
+});
+
+test('HTTP mode refuses to start without a strong token', async t => {
+  const { dir, env } = freshEnv(t);
+  delete env.MCP_AUTH_TOKEN;
+  const code = await new Promise(resolve => spawn(process.execPath, [serverPath, '--http'], { cwd: dir, env, stdio: 'ignore' }).on('exit', resolve));
+  assert.equal(code, 1);
 });

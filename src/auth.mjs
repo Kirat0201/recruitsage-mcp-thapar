@@ -4,8 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const DEFAULT_AUTH_FILE = path.join(ROOT, '.env');
-const DEFAULT_SESSION_FILE = path.join(ROOT, 'data/auth/session.json');
+const DEFAULT_AUTH_FILE = process.env.RECRUITSAGE_ENV_FILE ? path.resolve(process.env.RECRUITSAGE_ENV_FILE) : path.join(ROOT, '.env');
+const DEFAULT_SESSION_FILE = path.join(process.env.RECRUITSAGE_DATA_DIR ? path.resolve(process.env.RECRUITSAGE_DATA_DIR) : path.join(ROOT, 'data'), 'auth/session.json');
 const REFRESH_URL = 'https://api.recruit.thapar.edu/auth/v1/token?grant_type=refresh_token';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 

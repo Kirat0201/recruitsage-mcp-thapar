@@ -9,7 +9,11 @@ import { rebuildCareerActions, careerBriefing, prepareCareerInterview } from '..
 import { initGmailStore } from '../src/gmail-store.mjs';
 import { answerSensei, recordSenseiFeedback } from '../src/intelligence.mjs';
 
-test('IST reschedule supersedes earlier OA and survives SQLite restart', () => {
+// Fixtures describe late-October 2026 notices; freeze the clock so "historical" classification is deterministic.
+const FIXTURE_NOW = Date.parse('2026-10-29T12:00:00Z');
+
+test('IST reschedule supersedes earlier OA and survives SQLite restart', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: FIXTURE_NOW });
   const dir=mkdtempSync(path.join(os.tmpdir(),'rs-career-')), file=path.join(dir,'db.sqlite'), accountId='student@example.edu';
   let db=openStore(file); initGmailStore(db);
   const job={id:'11111111-1111-4111-8111-111111111111',company:'Example',title:'Analyst'};
@@ -30,7 +34,8 @@ test('IST reschedule supersedes earlier OA and survives SQLite restart', () => {
   } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
 });
 
-test('duplicate notice, uncertain time, and prior Sensei gap stay grounded', () => {
+test('duplicate notice, uncertain time, and prior Sensei gap stay grounded', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: FIXTURE_NOW });
   const dir=mkdtempSync(path.join(os.tmpdir(),'rs-sensei-')), file=path.join(dir,'db.sqlite'), accountId='student@example.edu';
   let db=openStore(file); initGmailStore(db);
   const job={id:'22222222-2222-4222-8222-222222222222',company:'Example',title:'Cloud Analyst'};

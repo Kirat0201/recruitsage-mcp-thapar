@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Local read-only API-first RecruitSage backend and MCP server",
+  "description": "RecruitSage placement MCP server (stdio and Streamable HTTP) for any MCP client",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "scripts": {
     "start": "node src/mcp.mjs",
+    "start:http": "node src/mcp.mjs --http",
     "sync": "node src/cli.mjs sync",
     "jobs:available": "node src/cli.mjs jobs available",
     "jobs:applied": "node src/cli.mjs jobs applied",
@@ -47,5 +48,8 @@
   },
   "devDependencies": {
     "fflate": "^0.8.3"
+  },
+  "bin": {
+    "recruitsage-mcp": "src/mcp.mjs"
   }
 }

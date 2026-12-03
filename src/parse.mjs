@@ -20,7 +20,7 @@ function crc32(bytes) {
 async function pdfText(bytes) {
   let task;
   try {
-    task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true });
+    task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, verbosity: 0 });
     const doc = await task.promise;
     const pages = [];
     let length = 0;

@@ -3,13 +3,15 @@ import { mkdirSync, chmodSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const DATA_DIR = fileURLToPath(new URL('../data/', import.meta.url));
+export const DATA_DIR = process.env.RECRUITSAGE_DATA_DIR
+  ? path.resolve(process.env.RECRUITSAGE_DATA_DIR)
+  : fileURLToPath(new URL('../data/', import.meta.url));
 
 export function openStore(file = path.join(DATA_DIR, 'recruitsage.sqlite')) {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
   chmodSync(file, 0o600);
-  db.exec(`PRAGMA journal_mode=WAL;
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, payload TEXT NOT NULL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, changed_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS applications (job_id TEXT PRIMARY KEY, payload TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS eligibility (job_id TEXT PRIMARY KEY, eligible INTEGER NOT NULL, closed INTEGER NOT NULL, reasons TEXT NOT NULL, checked_at TEXT NOT NULL);

@@ -12,11 +12,11 @@ Both serve the same 36 tools (37 with the opt-in autopilot). Every tool carries 
 Requires Node.js 22.13 or newer (`node:sqlite`).
 
 ```bash
-git clone https://github.com/Kirat0201/recruitsage-mcp.git
+git clone https://github.com/Kirat0201/recruitsage-mcp-thapar.git
 ```
 
 ```bash
-cd recruitsage-mcp && npm install
+cd recruitsage-mcp-thapar && npm install
 ```
 
 Credentials are optional for cached tools. For live tools, create `.env` with `RS_ANON_KEY=` and `RS_ACCESS_TOKEN=` (see the README), then:

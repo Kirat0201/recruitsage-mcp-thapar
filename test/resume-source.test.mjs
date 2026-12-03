@@ -21,6 +21,6 @@ test('editable resume source is restricted, hashed, persisted, and detects chang
     writeFileSync(source, '\\documentclass{article}\\begin{document}Changed\\end{document}');
     assert.equal((await getResumeSource(db, { resumeId })).state, 'changed_since_registration');
     const outside = path.join(dir, 'outside.tex'); writeFileSync(outside, 'unsafe');
-    await assert.rejects(registerResumeSource(db, { resumeId, file: outside, careerRoot: career }), /canonical career folder/);
+    await assert.rejects(registerResumeSource(db, { resumeId, file: outside, careerRoot: career }), /RECRUITSAGE_CAREER_ROOT/);
   } finally { delete process.env.RECRUITSAGE_CAREER_ROOT; db.close(); rmSync(dir, { recursive: true, force: true }); }
 });

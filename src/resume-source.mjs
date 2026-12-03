@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { initIntelligence } from './intelligence.mjs';
+import { initIntelligence, careerRoot, confineToCareerRoot } from './intelligence.mjs';
 
-const DEFAULT_CAREER_ROOT = '/path/to/your/career';
 const ALLOWED = new Set(['.tex', '.docx', '.typ']);
 
 export function initResumeSources(db) {
@@ -15,8 +14,7 @@ export function initResumeSources(db) {
 }
 
 async function safeSource(file, careerRoot) {
-  const [root, resolved] = await Promise.all([realpath(careerRoot), realpath(file)]);
-  if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) throw Error('Editable resume source must be inside the canonical career folder');
+  const resolved = await confineToCareerRoot(file, careerRoot);
   const info = await stat(resolved);
   if (!info.isFile() || info.size > 2 * 1024 * 1024) throw Error('Editable resume source must be a file under 2 MB');
   const extension = path.extname(resolved).toLowerCase();
@@ -25,11 +23,11 @@ async function safeSource(file, careerRoot) {
   return { resolved, extension, size: info.size, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
 
-export async function registerResumeSource(db, { resumeId, file, careerRoot = process.env.RECRUITSAGE_CAREER_ROOT || DEFAULT_CAREER_ROOT } = {}) {
+export async function registerResumeSource(db, { resumeId, file, careerRoot: root } = {}) {
   initResumeSources(db);
   const resume = db.prepare('SELECT id,label,sha256 FROM resumes WHERE id=?').get(resumeId);
   if (!resume) throw Error('Imported resume not found');
-  const source = await safeSource(file, careerRoot);
+  const source = await safeSource(file, root ?? careerRoot());
   const now = new Date().toISOString();
   db.prepare(`INSERT INTO resume_sources(resume_id,source_path,source_kind,sha256,bytes,registered_at,checked_at) VALUES(?,?,?,?,?,?,?)
     ON CONFLICT(resume_id) DO UPDATE SET source_path=excluded.source_path,source_kind=excluded.source_kind,sha256=excluded.sha256,bytes=excluded.bytes,checked_at=excluded.checked_at`)
@@ -42,7 +40,7 @@ export async function getResumeSource(db, { resumeId } = {}) {
   const row = db.prepare('SELECT * FROM resume_sources WHERE resume_id=?').get(resumeId);
   if (!row) return { resumeId, state: 'not_tracked' };
   try {
-    const source = await safeSource(row.source_path, process.env.RECRUITSAGE_CAREER_ROOT || DEFAULT_CAREER_ROOT);
+    const source = await safeSource(row.source_path, careerRoot());
     const state = source.sha256 === row.sha256 ? 'current' : 'changed_since_registration';
     const checkedAt = new Date().toISOString();
     db.prepare('UPDATE resume_sources SET checked_at=? WHERE resume_id=?').run(checkedAt, resumeId);

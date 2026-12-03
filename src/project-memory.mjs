@@ -3,7 +3,6 @@ import { opendir, readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { cachedJob } from './store.mjs';
 
-const DEFAULT_ROOT = '/path/to/your/projects';
 const SKIP = new Set(['node_modules', '.git', '.venv', 'venv', 'dist', 'build', 'coverage', '__pycache__', '.next']);
 const SOURCE_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.go', '.rs', '.java', '.cpp', '.c', '.h', '.swift', '.dart']);
 const STOP = new Set(['the', 'and', 'with', 'for', 'from', 'this', 'that', 'your', 'you', 'our', 'are', 'will', 'into', 'job', 'role', 'work', 'using']);
@@ -103,8 +102,9 @@ async function inspectProject(category, entry, root) {
   return { ...payload, contentHash: fingerprint };
 }
 
-export async function syncProjectMemory(db, { root = process.env.RECRUITSAGE_PROJECTS_ROOT || DEFAULT_ROOT } = {}) {
+export async function syncProjectMemory(db, { root = process.env.RECRUITSAGE_PROJECTS_ROOT } = {}) {
   initProjectMemory(db);
+  if (!root) throw Object.assign(Error('Set RECRUITSAGE_PROJECTS_ROOT to the folder that holds your project categories'), { code: 'CONFIG_REQUIRED' });
   const categories = (await readdir(root, { withFileTypes: true })).filter(entry => entry.isDirectory() && !entry.name.startsWith('.'));
   const projects = [];
   for (const category of categories) {

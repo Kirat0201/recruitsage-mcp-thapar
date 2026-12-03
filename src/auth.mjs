@@ -26,7 +26,7 @@ function readLocalAuth(file) {
   const values = {};
   for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
     const match = line.match(/^([A-Z][A-Z0-9_]*)=(.*)$/);
-    if (match && ['RS_ANON_KEY', 'RS_ACCESS_TOKEN', 'RS_REFRESH_TOKEN'].includes(match[1])) values[match[1]] = match[2].replace(/^['"]|['"]$/g, '');
+    if (match && ['RS_ANON_KEY', 'RS_ACCESS_TOKEN', 'RS_REFRESH_TOKEN', 'RECRUITSAGE_PROJECTS_ROOT', 'RECRUITSAGE_CAREER_ROOT', 'RECRUITSAGE_ENABLE_AUTOPILOT'].includes(match[1])) values[match[1]] = match[2].replace(/^['"]|['"]$/g, '');
   }
   return values;
 }

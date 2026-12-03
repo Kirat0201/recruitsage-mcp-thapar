@@ -1,14 +1,68 @@
-# RecruitSage API bridge
+# RecruitSage MCP bridge
 
-Read-only Node.js backend for an authorized RecruitSage account. CLI and MCP use the same HTTP and SQLite modules. No browser automation is present. The discovered API routes are undocumented and may change.
+Connect your own AI agent (Claude Code, Claude Desktop, Cursor, Codex, VS Code, or any MCP client) to your Thapar RecruitSage placement account. Ask things like "which open jobs am I eligible for?", "summarize this JD", or "prep me for this interview", and the agent answers from your own portal data.
 
-## Setup
+> **Unofficial.** Not affiliated with Thapar University or the RecruitSage operators. It uses undocumented portal endpoints with **your own** session, may break without notice, and may conflict with portal or university policy. Use at your own risk. You are responsible for every application it submits.
 
-Requires Node.js 22.13+ (tested on Node 26). Run `npm install`. Create a local `.env` in this project with `RS_ANON_KEY=` and `RS_ACCESS_TOKEN=` from an authorized RecruitSage session, then `chmod 600 .env`. Never paste credentials into chat or commit them. The saved HAR contains no authentication exchange or refresh-token value. The bridge does not collect your password, perform login, or bypass account protections.
+## What it can do
+
+- Sync and search jobs, eligibility, deadlines, application status and JD attachments into a local SQLite cache.
+- Optional: read placement emails from your own Gmail (read-only) and match shortlists to you.
+- Resume matching, interview practice ("Sensei") and job preparation notes, stored locally.
+- **Submit real applications** with `prepare_job_application` → `submit_job_application`. Submission cannot be undone. The tools are marked destructive, so well-behaved clients ask before calling them. Never approve a submission you did not ask for.
+
+Everything stays on your machine in `data/` (owner-only permissions). Credentials go only to `https://api.recruit.thapar.edu` and, if enabled, Google's Gmail API. Nothing is sent to the author.
+
+## Quick start
+
+Requires Node.js 22.13+.
+
+```bash
+git clone https://github.com/Kirat0201/recruitsage-codex-bridge.git
+```
+
+```bash
+cd recruitsage-codex-bridge && npm install && npm test
+```
+
+```bash
+cp .env.example .env && chmod 600 .env
+```
+
+Fill in `.env` (next section), then connect your agent with [docs/CONNECTING.md](docs/CONNECTING.md). Claude Code example:
+
+```bash
+claude mcp add recruitsage -- node "$PWD/src/mcp.mjs"
+```
+
+Then ask your agent: "Use RecruitSage sync_jobs, then list my available jobs."
+
+## Getting your credentials
+
+The bridge never asks for your password and never logs in for you. It reuses the session you already have after signing in to RecruitSage in your browser. Treat these values like a password: never paste them into a chat, a group, or an issue.
+
+1. Sign in to RecruitSage normally in your browser.
+2. Open DevTools (F12) → **Network**, reload, and click any request to `api.recruit.thapar.edu`.
+3. Under **Request Headers**, copy the `apikey` value into `RS_ANON_KEY`, and the token after `Bearer ` in `authorization` into `RS_ACCESS_TOKEN`.
+4. Optional, for automatic renewal: in DevTools → **Application** → **Local Storage**, open the `sb-…-auth-token` entry and copy its `refresh_token`. Bootstrap it through a hidden prompt (below) instead of saving it in `.env`.
+
+Access tokens expire after about an hour. Without a refresh token, repeat step 3 when tools report an expired session.
+
+## Configuration
+
+| Setting | Where | Purpose |
+|---|---|---|
+| `RS_ANON_KEY`, `RS_ACCESS_TOKEN` | `.env` | Your RecruitSage session |
+| `RECRUITSAGE_CAREER_ROOT` | `.env` or client env | Folder holding your resumes. `import_resume` and `register_resume_source` only read files inside it |
+| `RECRUITSAGE_PROJECTS_ROOT` | `.env` or client env | Folder of your code projects, for `sync_project_memory` |
+| `RECRUITSAGE_ENABLE_AUTOPILOT` | `.env` or client env | `1` adds `run_application_autopilot`, which submits without a separate approval step. Off by default |
+| `RECRUITSAGE_DATA_DIR`, `MCP_*` | client env | See [docs/CONNECTING.md](docs/CONNECTING.md) |
+
+## Session renewal
 
 The portal uses Supabase Auth JWTs. A valid refresh token enables automatic renewal 60 seconds before expiry and one refresh-and-retry on HTTP 401. Refreshed access and refresh tokens are rotated into ignored `data/auth/session.json` with mode 600; the directory is mode 700. The MCP process rereads the session and `.env` for every request, so the tunnel child can use rotated credentials without restarting. HTTP 403 remains an access-denied error.
 
-If `AUTH_REFRESH_REQUIRED` appears, obtain a valid refresh token **from your own authorized session** and bootstrap it once locally. At the project directory, use a hidden terminal prompt (zsh):
+With a refresh token, the bridge renews your session automatically. Bootstrap it once through a hidden terminal prompt (zsh) so it never lands in shell history:
 
 ```sh
 read -s 'RS_REFRESH?RecruitSage refresh token: '
@@ -20,9 +74,7 @@ This pipes the token through stdin; it does not put it in shell history, process
 
 `AUTH_REFRESH_ALREADY_USED` means the RecruitSage server has already consumed the saved refresh token. The local file is preserved; repeating a refresh with it cannot repair the session. Sign in manually to your own RecruitSage account, capture a **new** refresh token from your authorized Supabase auth response, and repeat the hidden-stdin bootstrap above. Do not paste the token into chat or a command argument. The bridge uses an owner-only cross-process lock and atomic file replacement; a server-side rotation that succeeds immediately before a local process crash may still require a new authorized bootstrap.
 
-The RecruitSage auth service rejected a direct CLI email OTP request with `captcha_failed` on 2026-10-29. Do not try to bypass its CAPTCHA. Complete portal sign-in manually before bootstrapping; the CLI cannot independently create a new authorized session under this protection.
-
-The API host is fixed to `https://api.recruit.thapar.edu`. Credentials are sent only to approved API routes there. This project uses observed backend routes, not a supported public API contract. Confirm your access complies with portal policies.
+The portal's auth service blocks CLI email sign-in with a CAPTCHA. Do not try to bypass it: sign in through the browser, then bootstrap.
 
 ## CLI
 
@@ -49,19 +101,19 @@ Job summaries and document paths stay small. Downloaded documents and extracted 
 
 ## MCP
 
-For autonomous completion of a selected job, call `run_application_autopilot({jobId})`. It uses the portal resume and saved candidate facts, asks for `missingQuestions`, then resumes when called with user-provided `answers`. Store reusable facts with `save_candidate_facts`; inspect pending work with `get_application_queue`. File/video questions require manual portal upload. Background job selection and unattended prompting are not part of this workflow.
+`run_application_autopilot` is **off by default**. Set `RECRUITSAGE_ENABLE_AUTOPILOT=1` only if you want an agent to submit without a separate approval step. When enabled, `run_application_autopilot({jobId})` uses the portal resume and saved candidate facts, asks for `missingQuestions`, then resumes when called with user-provided `answers`. Store reusable facts with `save_candidate_facts`; inspect pending work with `get_application_queue`. File/video questions require manual portal upload. Background job selection and unattended prompting are not part of this workflow.
 
 Register this project's `src/mcp.mjs` as a stdio MCP server, for example `codex mcp add recruitsage -- node /ABSOLUTE/PATH/src/mcp.mjs`, or run `npm run start:http` for a token-protected local Streamable HTTP endpoint. Copy-paste configs for Claude Code, Claude Desktop, Cursor, VS Code, Codex and HTTP clients are in [docs/CONNECTING.md](docs/CONNECTING.md). The server resolves `.env` and `data/` relative to its own source tree unless `RECRUITSAGE_ENV_FILE` or `RECRUITSAGE_DATA_DIR` is set. Every tool carries MCP safety annotations. The current server exposes 37 tools across jobs, Gmail evidence, career briefing, Sensei practice, project/resume memory, and application execution. List tools have `limit` and `offset`; full document text remains in a local file and is not returned as a tool result.
 
 `prepare_job_application` is read-only: it performs fresh duplicate/eligibility checks, selects a portal resume, validates screening answers, and returns an exact approval phrase in a 30-minute intent. `submit_job_application` is the sole RecruitSage mutation and must only be called after the owner sends that exact phrase. It invokes the portal's observed `submit-job-application` Edge Function once and verifies the resulting application row. An unknown network outcome is never retried automatically or called successful. CLI equivalents are `npm run application:prepare -- JOB_ID` and `npm run application:submit -- INTENT_ID "EXACT APPROVAL"`.
 
-`get_job_packet({jobId, freshness, includeDocuments, maxExcerptChars})` combines identity, bounded role text, salary, deadline, eligibility, application status, rounds, and document metadata/excerpts. `live` performs authenticated detail, attachment, and application reads; eligibility and rounds are still labeled as cached. `cache` makes no network calls. `auto` uses a packet snapshot at most 15 minutes old when requested documents are cached, otherwise it fetches live. Fresh attachment metadata does not imply a fresh binary download: extracted text reports its local cache source, SHA-256, and download time when known. See [architecture](docs/ARCHITECTURE.md) and [progress](docs/PROGRESS.md).
+`get_job_packet({jobId, freshness, includeDocuments, maxExcerptChars})` combines identity, bounded role text, salary, deadline, eligibility, application status, rounds, and document metadata/excerpts. `live` performs authenticated detail, attachment, and application reads; eligibility and rounds are still labeled as cached. `cache` makes no network calls. `auto` uses a packet snapshot at most 15 minutes old when requested documents are cached, otherwise it fetches live. Fresh attachment metadata does not imply a fresh binary download: extracted text reports its local cache source, SHA-256, and download time when known. See [architecture](docs/ARCHITECTURE.md).
 
 `get_document_excerpt({documentId?, sha256?, jobId?, keyword?, offset?, limit?, maxResults?})` reads only previously extracted local text. Supply a document UUID or the 64-character SHA-256 from a packet's `evidenceRef`. Without `keyword`, `offset` is a character offset and the response returns one excerpt. With a literal, case-insensitive `keyword`, `offset` is the match index and up to `maxResults` matches are returned. `limit` is 100–1,200 characters; `maxResults` is 1–3. The response includes page numbers when the cached PDF page map exists, character boundaries, source, and extraction time. Legacy PDFs are reparsed from their cached binary once to backfill page evidence; this makes **zero network requests**. A missing or mismatched local file fails explicitly. No arbitrary file path is accepted.
 
-## Gmail placement docket (Sprint 2A)
+## Gmail placement docket (optional)
 
-The Gmail client is separate from ChatGPT's Gmail connector. It requests only `gmail.readonly`; it cannot send, delete or label mail. OAuth and message bodies stay in ignored local `data/`, never in MCP responses. Configure Google Cloud manually: enable the Gmail API, configure the OAuth consent screen, add your Gmail address as a test user if the app is in Testing, create an **OAuth Desktop app** client, and download its JSON. Do not send that JSON or any token to ChatGPT. From this project directory:
+Gmail is optional; every RecruitSage tool works without it. Each student needs their own Google Cloud OAuth client, which takes about 15 minutes to set up. It requests only `gmail.readonly`; it cannot send, delete or label mail. OAuth and message bodies stay in ignored local `data/`, never in MCP responses. Configure Google Cloud manually: enable the Gmail API, configure the OAuth consent screen, add your Gmail address as a test user if the app is in Testing, create an **OAuth Desktop app** client, and download its JSON. Do not send that JSON or any token to ChatGPT. From this project directory:
 
 ```sh
 mkdir -p data/gmail && chmod 700 data/gmail
@@ -74,14 +126,14 @@ The last command prints a Google consent URL and waits on `127.0.0.1` for five m
 Configure a narrow placement query and local matching rule, then sync:
 
 ```sh
-npm run gmail:configure -- student@example.edu 'subject:Deloitte' Deloitte
+npm run gmail:configure -- student@example.edu 'subject:placement' placement
 npm run gmail:sync -- student@example.edu --live
 npm run gmail:docket -- student@example.edu
 ```
 
 Replace the example address with the authorized Gmail profile address. The initial scan is capped at 100 messages and five pages; narrow the query if the cap is reached. Later syncs use Gmail history IDs and re-scan a bounded baseline if the cursor expires. `auto` reuses a sync less than five minutes old; `live` makes a Gmail API request or fails. Changing a filter invalidates its old docket matches and starts a new baseline. Docket links use RecruitSage IDs or company and role text and carry source IDs and timestamps. Selection status remains unknown without direct evidence; a shortlist attachment alone does not establish selection.
 
-MCP adds `sync_gmail({accountId, freshness?, maxMessages?})`, `get_placement_docket({accountId, freshness?, from?, to?, status?, limit?, offset?})`, and `analyze_shortlist_email({accountId, jobId, messageId, mode?})`. The last tool analyzes one selected message attachment or returns that job's stage event history. It returns only matched student coordinates, outcome, hash, stage and source reference; it never returns other students' rows. Current local tool count is 17.
+MCP adds `sync_gmail({accountId, freshness?, maxMessages?})`, `get_placement_docket({accountId, freshness?, from?, to?, status?, limit?, offset?})`, and `analyze_shortlist_email({accountId, jobId, messageId, mode?})`. The last tool analyzes one selected message attachment or returns that job's stage event history. It returns only matched student coordinates, outcome, hash, stage and source reference; it never returns other students' rows.
 
 Configure the verified Gmail email identity and optionally import additional identity fields from a private local JSON file (`accountId`, `universityEmail`, optional `fullName`, `nameVariants`, and `registrationIds`):
 
@@ -92,14 +144,17 @@ npm run shortlist:analyze -- student@example.edu JOB_UUID GMAIL_MESSAGE_ID
 npm run shortlist:history -- student@example.edu JOB_UUID
 ```
 
-Identity data is saved under `data/identity/` with owner-only permissions. Shortlist analysis makes live Gmail message/attachment reads as needed, reuses hash-verified local attachment bytes, and stores stage events in the existing SQLite database. Missing identity, unclear job/stage, ambiguous matches and extraction failures remain explicit. Absence from an unverified list does not mean rejection. The existing Plus-account tunnel serves the same stdio MCP; no separate Gmail server or ChatGPT Gmail connector is used.
+Identity data is saved under `data/identity/` with owner-only permissions. Shortlist analysis makes live Gmail message/attachment reads as needed, reuses hash-verified local attachment bytes, and stores stage events in the existing SQLite database. Missing identity, unclear job/stage, ambiguous matches and extraction failures remain explicit. Absence from an unverified list does not mean rejection.
 
-## Status and boundaries
+## Limits
 
-- Offline tests cover pagination, partial-response detection, snapshot additions/edits/removals, packet freshness, caching, SQLite, credential-safe errors, extraction, MCP startup, and auth refresh/retry/concurrency.
-- Live probe and sync succeeded on 2026-10-28: 522 jobs across 5 bundle requests, 522 eligibility checks across 11 RPC batches, 130 application rows, 336 closed jobs and 0 currently eligible, open, unapplied jobs. The available classification uses the API's `eligible` flag and excludes closed and already applied jobs. This is an API-derived classification; it has not been compared against the current visual portal tab.
-- Live authentication renewal succeeded twice on 2026-10-28: one bootstrap using an authorized refresh token supplied by the account owner and one subsequent rotation through the normal `AuthManager.valid()` path. The persisted session file is mode 600 in a mode 700 directory. A forced live sync after renewal stored 522 jobs and checked 522 eligibility results in 16 requests at 18:31:49 UTC. The account owner confirmed that ChatGPT successfully called `get_job_details` through the already-running tunnel child after rotation.
-- A live job detail and attachment lookup succeeded. A 410,094-byte PDF was downloaded and 2,497 text characters extracted locally. Live ZIP and DOCX samples were not available in this verification.
-- A repeated sync within five minutes uses zero requests. After that, a full paginated bundle and eligibility fetch is required; revision-aware incremental behavior awaits a verified live contract.
-- PDF, DOCX, ZIP and text formats are parsed locally. ZIP central-directory sizes, unsafe paths, expanded bytes, compression ratio, member count, encryption and ZIP64 are limited or rejected. Scanned PDFs are labeled; OCR is not implemented. Real ZIP and DOCX samples have not yet been verified.
-- No applications, profile changes, autonomous agent, or Fo integration are implemented.
+- Built against the portal's observed API, not a published contract. Field names and routes can change.
+- Eligibility comes from the portal's own `eligible` flag. Compare it with the portal UI before relying on it.
+- Scanned PDFs are not OCR'd. Screening questions that need a file or video upload must be completed in the portal.
+- `src/schedule.mjs` and `src/career-nudge.mjs` (background sync and notifications) are macOS-only extras.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together and [docs/SECURITY.md](docs/SECURITY.md) for the threat model.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -29,7 +29,7 @@ test('MCP exposes compact cached job tools without authentication or a browser',
     for (const tool of tools) assert.equal(typeof tool.annotations?.readOnlyHint, 'boolean', `${tool.name} lacks annotations`);
     assert.equal(byName.list_jobs.annotations.readOnlyHint, true);
     assert.equal(byName.submit_job_application.annotations.destructiveHint, true);
-    assert.equal(byName.run_application_autopilot.annotations.destructiveHint, true);
+    assert.equal(byName.run_application_autopilot, undefined, 'autopilot must be opt-in');
     assert.equal(byName.sync_jobs.annotations.openWorldHint, true);
     assert.ok(names.includes('sync_jobs'));
     assert.ok(names.includes('list_applied_jobs'));
@@ -46,7 +46,7 @@ test('MCP exposes compact cached job tools without authentication or a browser',
     assert.ok(names.includes('get_resume_source'));
     assert.ok(names.includes('prepare_job_application'));
     assert.ok(names.includes('submit_job_application'));
-    assert.equal(names.length, 37);
+    assert.equal(names.length, 36);
     const result = await client.callTool({ name: 'list_jobs', arguments: { limit: 2 } });
     assert.equal(result.isError, undefined);
     const data = JSON.parse(result.content[0].text);
@@ -73,7 +73,7 @@ test('MCP exposes compact cached job tools without authentication or a browser',
 test('HTTP transport requires a bearer token and serves the same tools', async t => {
   const { dir, env } = freshEnv(t);
   const token = 'a'.repeat(64);
-  const child = spawn(process.execPath, [serverPath, '--http'], { cwd: dir, env: { ...env, MCP_AUTH_TOKEN: token, MCP_PORT: '0' }, stdio: ['ignore', 'ignore', 'pipe'] });
+  const child = spawn(process.execPath, [serverPath, '--http'], { cwd: dir, env: { ...env, MCP_AUTH_TOKEN: token, MCP_PORT: '0', RECRUITSAGE_ENABLE_AUTOPILOT: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
   t.after(() => child.kill());
   const url = await new Promise((resolve, reject) => {
     let log = '';
@@ -85,7 +85,9 @@ test('HTTP transport requires a bearer token and serves the same tools', async t
   const client = new Client({ name: 'recruitsage-http-test', version: '0.1.0' });
   await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
   try {
-    assert.equal((await client.listTools()).tools.length, 37);
+    const httpTools = (await client.listTools()).tools;
+    assert.equal(httpTools.length, 37, 'autopilot registers when opted in');
+    assert.equal(httpTools.find(tool => tool.name === 'run_application_autopilot').annotations.destructiveHint, true);
     const result = await client.callTool({ name: 'list_jobs', arguments: { limit: 1 } });
     assert.equal(JSON.parse(result.content[0].text).source, 'local SQLite cache');
   } finally { await client.close(); }

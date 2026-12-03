@@ -5,14 +5,14 @@ The server speaks standard MCP over two transports:
 - **stdio** (default): the client launches `node src/mcp.mjs` as a child process. Works with Claude Code, Claude Desktop, Cursor, VS Code, Codex, Windsurf and most other clients.
 - **Streamable HTTP** (`--http`): a long-running local server at `http://127.0.0.1:8765/mcp`, protected by a bearer token. Use it for clients that only take a URL.
 
-Both serve the same 37 tools. Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so clients that respect them can auto-approve the 16 read-only tools and confirm the rest. `submit_job_application` and `run_application_autopilot` are marked destructive because they submit real applications.
+Both serve the same 36 tools (37 with the opt-in autopilot). Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so clients that respect them can auto-approve the 16 read-only tools and confirm the rest. `submit_job_application` (and `run_application_autopilot`, when enabled) are marked destructive because they submit real applications.
 
 ## 1. Install once
 
 Requires Node.js 22.13 or newer (`node:sqlite`).
 
 ```bash
-git clone <this repo> recruitsage-codex-bridge
+git clone https://github.com/Kirat0201/recruitsage-codex-bridge.git
 ```
 
 ```bash
@@ -91,7 +91,7 @@ Security limits of HTTP mode:
 - It binds to `127.0.0.1` only and rejects requests whose `Host` is not local (DNS-rebinding protection).
 - It refuses to start without a token of at least 32 characters.
 - It is stateless: each POST gets a fresh MCP server; there are no sessions or server-sent notifications.
-- Do not expose the port with a generic reverse proxy. For ChatGPT, use the OpenAI Secure MCP Tunnel described in [CHATGPT_TUNNEL.md](CHATGPT_TUNNEL.md), which wraps the stdio server.
+- Do not expose the port with a generic reverse proxy. For ChatGPT, use OpenAI's Secure MCP Tunnel (`tunnel-client`) wrapping the stdio command, so no port is exposed.
 
 ## 4. Environment variables
 
@@ -99,8 +99,9 @@ Security limits of HTTP mode:
 |---|---|---|
 | `RECRUITSAGE_DATA_DIR` | `<clone>/data` | SQLite cache, sessions, documents, Gmail tokens |
 | `RECRUITSAGE_ENV_FILE` | `<clone>/.env` | RecruitSage credentials file |
-| `RECRUITSAGE_PROJECTS_ROOT` | owner's projects folder | Root scanned by `sync_project_memory` |
-| `RECRUITSAGE_CAREER_ROOT` | owner's career folder | Allowed folder for `register_resume_source` |
+| `RECRUITSAGE_PROJECTS_ROOT` | unset | Root scanned by `sync_project_memory` |
+| `RECRUITSAGE_CAREER_ROOT` | unset | Only folder `import_resume` and `register_resume_source` may read |
+| `RECRUITSAGE_ENABLE_AUTOPILOT` | unset | `1` registers `run_application_autopilot` |
 | `MCP_TRANSPORT` | `stdio` | Set to `http` instead of passing `--http` |
 | `MCP_PORT` | `8765` | HTTP port (`0` picks a free one) |
 | `MCP_AUTH_TOKEN` | none | Required bearer token for HTTP mode |

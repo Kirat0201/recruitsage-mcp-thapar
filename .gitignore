@@ -8,3 +8,19 @@ client_secret_*.json
 *.har
 *.har.gz
 RecruitSage_V2_Download.zip
+
+# Owner-local notes and agent instructions (kept on disk, not published)
+AGENTS.override.md
+.cursor/rules/
+docs/PROGRESS.md
+docs/PROJECT_BRIEF.md
+docs/IMPLEMENTATION_PLAN.md
+docs/CHATGPT_TUNNEL.md
+docs/DECISIONS.md
+docs/ROADMAP.md
+docs/FIRST_RUN.md
+docs/PRIVACY_SECURITY.md
+docs/TECH_STACK.md
+output/
+scripts/build-today-plan.py
+recruitsage-agent-plan.jpeg

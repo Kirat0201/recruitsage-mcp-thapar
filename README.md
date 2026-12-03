@@ -18,11 +18,11 @@ Everything stays on your machine in `data/` (owner-only permissions). Credential
 Requires Node.js 22.13+.
 
 ```bash
-git clone https://github.com/Kirat0201/recruitsage-codex-bridge.git
+git clone https://github.com/Kirat0201/recruitsage-mcp.git
 ```
 
 ```bash
-cd recruitsage-codex-bridge && npm install && npm test
+cd recruitsage-mcp && npm install && npm test
 ```
 
 ```bash

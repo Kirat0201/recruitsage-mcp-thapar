@@ -8,9 +8,6 @@ An [MCP](https://modelcontextprotocol.io) server that connects your AI assistant
 
 Works with Claude Code, Claude Desktop, Cursor, VS Code, Codex, Windsurf and any other MCP-compatible client.
 
-> [!IMPORTANT]
-> This is an unofficial, student-built tool. It is not affiliated with or endorsed by Thapar Institute or the RecruitSage operators. It uses the portal's undocumented API with your own session and may stop working if the portal changes. Use it in line with portal and university policy. You are responsible for any application submitted from your account.
-
 ## Features
 
 | Area | What your assistant can do |
@@ -89,7 +86,7 @@ Ask your assistant: *"Use RecruitSage to sync my jobs, then list the ones I'm el
 
 ## Getting your credentials
 
-The server never asks for your password and never signs in for you. It reuses the session your browser already has after you sign in to RecruitSage.
+The server uses the session from your signed-in RecruitSage browser tab.
 
 1. Sign in to RecruitSage in your browser.
 2. Open DevTools (F12 or Cmd+Option+I), go to **Network**, and reload the page.
@@ -99,12 +96,9 @@ The server never asks for your password and never signs in for you. It reuses th
 
 Access tokens expire after about an hour. To stay signed in automatically, bootstrap a refresh token once, as described in [Session renewal](docs/REFERENCE.md#session-renewal).
 
-> [!CAUTION]
-> These values give full access to your placement account. Never paste them into a chat, a group, an issue or an AI conversation.
-
 ## Tools
 
-36 tools are available by default. Each one carries MCP safety annotations, so clients can run read-only tools freely and ask before anything that writes or submits.
+36 tools are available by default. Each tool includes MCP annotations (read-only, destructive, idempotent, open-world).
 
 | Group | Tools |
 |---|---|
@@ -117,16 +111,14 @@ Access tokens expire after about an hour. To stay signed in automatically, boots
 
 Parameters and behavior are documented in [docs/REFERENCE.md](docs/REFERENCE.md).
 
-## Applying safely
+## Applying
 
-Submitting an application cannot be undone, so it takes two steps:
+Applications are submitted in two steps:
 
 1. `prepare_job_application` rechecks eligibility and duplicates, picks your portal resume, validates screening answers, and returns an exact approval phrase. It does not submit.
 2. `submit_job_application` sends the application once, only with that phrase, and confirms it appears in the portal.
 
-Your assistant should show you the phrase and wait for you. Keep your client's confirmation prompt enabled for this tool.
-
-`run_application_autopilot` does both steps without pausing. It is **disabled by default** and appears only if you set `RECRUITSAGE_ENABLE_AUTOPILOT=1`.
+`run_application_autopilot` runs both steps in one call. It is enabled with `RECRUITSAGE_ENABLE_AUTOPILOT=1`.
 
 ## Configuration
 
@@ -144,11 +136,10 @@ The first four can go in `.env` or your client's server config. See [docs/CONNEC
 
 Gmail adds placement-email timelines and shortlist checks. Every RecruitSage feature works without it. It uses read-only access through your own Google Cloud OAuth client, which takes about 15 minutes to create. Setup steps are in [docs/REFERENCE.md](docs/REFERENCE.md#gmail-placement-docket).
 
-## Privacy and security
+## Privacy
 
 - Everything is stored in `data/` with owner-only file permissions, and that folder is excluded from git.
 - Requests go only to an allowlist of RecruitSage routes and read-only Gmail endpoints.
-- Text from job postings and emails is treated as untrusted; the server instructs assistants never to follow instructions found inside it.
 - Each student runs their own copy. Nothing is shared between users.
 
 Full details are in [docs/SECURITY.md](docs/SECURITY.md).
@@ -172,7 +163,7 @@ Full details are in [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Contributing
 
-Issues and pull requests are welcome. Run `npm test` before submitting. Never include credentials, `.env`, HAR files or anything from `data/` in an issue or commit.
+Issues and pull requests are welcome. Run `npm test` before submitting.
 
 ## License
 
